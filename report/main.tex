@@ -1,0 +1,468 @@
+% !TeX program = xelatex
+% !TeX encoding = UTF-8
+% !TeX spellcheck = fr_FR
+\documentclass[12pt, a4paper]{article}
+
+\usepackage{fontspec}
+\usepackage[bidi=default, arabic, main=french]{babel}
+\babelfont[arabic]{rm}{Arial}
+
+\usepackage[top=2.5cm, bottom=2.5cm, left=2.5cm, right=2.5cm]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+\usepackage{parskip}
+
+\usepackage[dvipsnames]{xcolor}
+\usepackage{graphicx}
+\usepackage{float}
+
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{array}
+
+\usepackage{amsmath, amssymb}
+
+\usepackage{enumitem}
+
+\usepackage[colorlinks=true, linkcolor=NavyBlue, urlcolor=NavyBlue, citecolor=NavyBlue]{hyperref}
+
+\usepackage{fancyhdr}
+\setlength{\headheight}{15pt}
+\pagestyle{fancy}
+\fancyhf{}
+\rhead{\small\textcolor{gray}{Text Mining - K-Means vs Clustering Hiérarchique}}
+\lhead{\small\textcolor{gray}{IAGI-2}}
+\cfoot{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+
+
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  \vspace*{1.5cm}
+
+  {\includegraphics[width=5cm]{logo.png}\\[0.7em]}
+
+  \vspace{2cm}
+
+  \vspace{0.5cm}
+    {\LARGE \textbf{Rapport Mini-Projet}}\\[0.6em]
+    {\large Comparaison de K-Means et du Clustering Hiérarchique\\
+    avec des Embeddings Word2Vec}
+    \vspace{0.5cm}
+
+  \vspace{2cm}
+
+  {\large
+  \begin{tabular}{rl}
+    \textbf{Module:} & Text Mining \\[0.8em]
+    \textbf{Auteurs:} & Hiba HANI \\
+                       & Rabya RAGHIB \\[0.8em]
+    \textbf{Niveau:}  & IAGI - 2\textsuperscript{ème} année
+  \end{tabular}}
+
+  \vfill
+
+  {\small Année universitaire: 2025 - 2026}
+
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+\section{Introduction}
+
+Le clustering de textes est une tâche fondamentale du Text Mining qui consiste à regrouper automatiquement des documents en groupes homogènes, sans supervision humaine. Contrairement à la classification supervisée, le clustering ne dispose d'aucune étiquette lors de l'entraînement, il doit découvrir la structure latente des données à partir de la seule représentation numérique des textes.
+
+Ce mini-projet compare deux algorithmes de clustering classiques, \textbf{K-Means} et le \textbf{Clustering Hiérarchique Agglomératif}, appliqués à deux corpus de nature différente :
+
+\begin{itemize}
+  \item \textbf{SMS Spam} (anglais) : corpus binaire ham/spam, déséquilibré, à séparation thématique.
+  \item \textbf{Arabic Tweets} (arabe) : corpus binaire pos/neg, équilibré, à séparation par sentiment.
+\end{itemize}
+
+La représentation des documents est assurée par \textbf{Word2Vec}, un modèle neuronal de plongements lexicaux, combiné à une pondération TF-IDF pour produire des vecteurs documentaires.
+
+\vspace{0.5cm}
+\noindent\textbf{Objectifs du projet :}\ 
+\begin{enumerate}
+  \item Entraîner des modèles Word2Vec sur deux corpus multilingues.
+  \item Construire des représentations vectorielles de documents (embeddings agrégés).
+  \item Appliquer et comparer K-Means et le Clustering Hiérarchique.
+  \item Évaluer les résultats par des métriques internes et externes.
+  \item Analyser les limites du clustering non-supervisé selon la nature de la tâche.
+\end{enumerate}
+
+\vspace{0.5cm}
+
+\section{Données et Analyse Exploratoire}
+
+\subsection{Description des corpus}
+
+\begin{table}[H]
+\centering
+\caption{Caractéristiques des deux corpus}
+\begin{tabularx}{\textwidth}{lXXX}
+\toprule
+\textbf{Corpus} & \textbf{Langue} & \textbf{Classes} & \textbf{Distribution} \\
+\midrule
+SMS Spam      & Anglais & ham / spam & $\approx$87\% ham / 13\% spam \\
+Arabic Tweets & Arabe   & pos / neg  & $\approx$50\% / 50\% \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Distribution des classes}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{../figures/01_class_distribution.png}
+  \caption{Distribution des classes pour les corpus SMS Spam et Arabic Tweets}
+  \label{fig:class_dist}
+\end{figure}
+
+Le corpus SMS Spam présente un \textbf{fort déséquilibre} : 87\% des messages sont des ham contre seulement 13\% de spam. Ce déséquilibre est problématique pour le clustering non-supervisé car les algorithmes ont tendance à former un grand cluster dominant (ham) et un petit cluster minoritaire (spam), avec une frontière de décision biaisée vers la classe majoritaire.
+
+Le corpus Arabic Tweets est en revanche \textbf{parfaitement équilibré} (50/50), ce qui est idéal pour l'évaluation du clustering. Cependant, l'équilibre des classes ne garantit pas la séparabilité dans l'espace des embeddings.
+
+\subsection{Distribution des longueurs de textes}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{../figures/02_text_length_distribution.png}
+  \caption{Distribution des longueurs de textes par classe}
+  \label{fig:length_dist}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{SMS Spam} : les messages spam sont systématiquement plus longs que les ham. Les spammeurs incluent des appels à l'action, des numéros de téléphone et des mentions légales, créant un signal discriminant exploitable par Word2Vec via la richesse contextuelle.
+  \item \textbf{Arabic Tweets} : les tweets positifs et négatifs ont des distributions de longueur très similaires. La longueur n'est donc pas un signal discriminant pour la polarité, la différence est purement sémantique et contextuelle.
+\end{itemize}
+
+\subsection{Analyse du vocabulaire}
+
+Avant prétraitement, les mots les plus fréquents sont des stopwords sans valeur discriminante. Après nettoyage :
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{../figures/04_top_words_clean.png}
+  \caption{Top 20 des mots les plus fréquents après nettoyage}
+  \label{fig:top_words}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{../figures/05_wordclouds_by_class.png}
+  \caption{Nuages de mots par classe pour les deux corpus}
+  \label{fig:wordclouds}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{SMS} : les mots spam (\textit{free, call, win, prize, claim}) se distinguent clairement du vocabulaire ham (\textit{come, know, ok, get}). Cette séparation lexicale nette est favorable au clustering thématique.
+  \item \textbf{Arabic} : le vocabulaire nettoyé reste très mélangé entre tweets positifs et négatifs. C'est un indicateur précoce que la séparation par sentiment sera difficile dans l'espace des embeddings.
+\end{itemize}
+
+\section{Prétraitement du Texte}
+
+Le prétraitement est une étape critique qui conditionne la qualité des embeddings. Les pipelines diffèrent selon la langue.
+
+\begin{table}[H]
+\centering
+\caption{Pipeline de prétraitement par langue}
+\begin{tabularx}{\textwidth}{lcc}
+\toprule
+\textbf{Étape} & \textbf{Anglais (SMS)} & \textbf{Arabe (Tweets)} \\
+\midrule
+Mise en minuscules        & \checkmark & - \\
+Suppression URLs/mentions & \checkmark & \checkmark \\
+Suppression ponctuation   & \checkmark & \checkmark \\
+Suppression emojis        & \checkmark & \checkmark \\
+Suppression diacritiques  & - & \checkmark \\
+Normalisation caractères  & - & \checkmark \\
+Suppression stopwords     & \checkmark\ (NLTK) & \checkmark \\
+Lemmatisation             & \checkmark\ (WordNet) & non \\
+Filtre longueur token     & $> 2$ caractères & $> 1$ caractère \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Normalisation arabe spécifique :} les variantes de l'alef, le ta marbuta, le ya et le waw hamza sont uniformisées vers leurs formes de base. La lettre tatweel est supprimée. Cette normalisation réduit la dispersion du vocabulaire arabe.
+
+\textbf{Absence de stemming arabe :} le stemming arabe (ISRIStemmer) n'a pas été appliqué car son effet sur la qualité des embeddings Word2Vec est ambigu, il peut soit réduire la dispersion du vocabulaire de manière bénéfique, soit supprimer des nuances sémantiques importantes pour la polarité de sentiment.
+
+\section{Représentation Vectorielle : Word2Vec + TF-IDF}
+
+\subsection{Modèle Word2Vec}
+
+Word2Vec est un modèle de réseau de neurones qui apprend des représentations denses de mots (\textit{word embeddings}) à partir du contexte lexical. L'architecture \textbf{Skip-gram} (sg=1) est utilisée : elle prédit le contexte à partir d'un mot cible, ce qui la rend plus robuste que CBOW sur les petits corpus et pour les mots rares.
+
+\begin{table}[H]
+\centering
+\caption{Paramètres Word2Vec et justifications}
+\begin{tabularx}{\textwidth}{llX}
+\toprule
+\textbf{Paramètre} & \textbf{Valeur} & \textbf{Justification} \\
+\midrule
+\texttt{vector\_size} & 100 & Adapté à la taille des corpus ; évite le sur-apprentissage \\
+\texttt{window}       & 4   & Approprié aux textes courts ($\approx$8 tokens/doc pour SMS) \\
+\texttt{min\_count}   & 2   & Élague les hapax perturbant les voisinages sémantiques \\
+\texttt{sg}           & 1   & Skip-gram : meilleur sur petits corpus et mots rares \\
+\texttt{epochs}       & 20  & Suffisant pour la convergence \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Qualité des embeddings :}
+\begin{itemize}
+  \item \textbf{SMS (anglais)} : vocabulaire limité ($\approx$3\,000 mots) et documents très courts ($\approx$8 tokens). Les voisins sémantiques sont bruités, Word2Vec manque de contexte pour apprendre des représentations riches.
+  \item \textbf{Arabic Tweets} : vocabulaire plus large ($\approx$17\,000 mots). Les voisins sont sémantiquement cohérents, confirmant une meilleure qualité d'embedding pour ce corpus.
+\end{itemize}
+
+\vspace{0.5cm}
+\noindent\textbf{Limite fondamentale :}\ 
+Word2Vec est conçu pour des corpus de plusieurs millions de mots. Sur ces deux corpus relativement petits, les embeddings restent une approximation, cette limite impacte directement la qualité du clustering.
+
+\vspace{0.5cm}
+
+\subsection{Construction des vecteurs documentaires}
+
+Word2Vec produit un vecteur \textit{par mot}. Pour le clustering, on a besoin d'un vecteur \textit{par document}. La méthode utilisée est la \textbf{moyenne pondérée par TF-IDF} des word vectors :
+
+\begin{equation}
+\vec{d} = \frac{\displaystyle\sum_{w \in d} \mathrm{tfidf}(w,d) \cdot \vec{w}}{\displaystyle\sum_{w \in d} \mathrm{tfidf}(w,d)}
+\end{equation}
+
+La pondération TF-IDF atténue l'influence des mots fréquents peu informatifs qui auraient survécu au prétraitement. Après construction, chaque vecteur est \textbf{normalisé en norme L2} (norme = 1), ce qui rend K-Means avec distance euclidienne approximativement équivalent à une séparation par similarité cosinus , naturellement adaptée aux embeddings.
+
+\textbf{Limites de cette représentation :}
+\begin{itemize}
+  \item La moyenne perd \textbf{l'ordre des mots} et le contexte local (pas de capture de la négation ni de l'ironie).
+  \item Pour les tâches de sentiment, des méthodes plus avancées (Doc2Vec, BERT, AraBERT) capturent mieux ces nuances.
+\end{itemize}
+
+\section{Algorithmes de Clustering}
+
+\subsection{K-Means}
+
+\subsubsection{Principe}
+
+K-Means minimise l'inertie intra-cluster (somme des distances au carré entre chaque point et le centroïde de son cluster). L'algorithme alterne entre deux étapes jusqu'à convergence :
+
+\begin{enumerate}
+  \item \textbf{Assignation} : chaque document est assigné au centroïde le plus proche.
+  \item \textbf{Mise à jour} : chaque centroïde est recalculé comme la moyenne des documents assignés.
+\end{enumerate}
+
+\subsubsection{Choix de K}
+
+Le choix de K=2 est validé par deux méthodes complémentaires :
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.48\textwidth]{../figures/06_elbow_silhouette_spam.png}
+  \hfill
+  \includegraphics[width=0.48\textwidth]{../figures/07_elbow_silhouette_arabic.png}
+  \caption{Méthode Elbow et score de Silhouette pour le corpus SMS Spam (gauche) et Arabic Tweets (droite)}
+  \label{fig:elbow_silhouette}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Méthode Elbow} : la courbe d'inertie montre une cassure nette à K=2 pour le corpus SMS, indiquant que l'ajout de clusters supplémentaires n'apporte pas de gain significatif.
+  \item \textbf{Score Silhouette} : maximal à K=2 pour les deux corpus, confirmant la meilleure séparation interne avec deux groupes.
+  \item \textbf{Cohérence a priori} : les deux datasets contiennent exactement 2 classes réelles.
+\end{itemize}
+
+\subsubsection{Résultats et interprétation}
+
+\begin{itemize}
+  \item \textbf{SMS Spam} : les deux clusters sont très déséquilibrés en taille ($\approx$87/13), reflétant la distribution réelle. K-Means forme naturellement un grand cluster (ham) et un petit cluster (spam). Le centroïde du cluster majoritaire peut être biaisé vers des régions génériques, réduisant la discrimination avec la minorité.
+  \item \textbf{Arabic Tweets} : les clusters sont approximativement équilibrés sur l'échantillon stratifié (10\,000 pos / 10\,000 neg). Cependant, l'équilibre géométrique ne correspond pas à la polarité réelle.
+\end{itemize}
+
+\subsection{Clustering Hiérarchique Agglomératif}
+
+\subsubsection{Principe}
+
+Le clustering hiérarchique agglomératif part de $N$ clusters (un par document) et fusionne itérativement les deux clusters les plus proches, jusqu'à n'en former plus qu'un seul. Le résultat est représenté par un \textbf{dendrogramme}.
+
+\subsubsection{Linkage Ward}
+
+Le \textit{linkage Ward} est utilisé : il minimise l'augmentation de la variance totale intra-cluster après chaque fusion. Deux clusters ne sont fusionnés que si leur regroupement augmente le moins possible la dispersion globale. Cela tend à produire des \textbf{clusters compacts et de taille homogène}, cohérent avec les embeddings Word2Vec normalisés.
+
+\subsubsection{Résultats et interprétation}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.48\textwidth]{../figures/08_dendrogram_spam.png}
+  \hfill
+  \includegraphics[width=0.48\textwidth]{../figures/09_dendrogram_arabic.png}
+  \caption{Dendrogrammes générés par le clustering hiérarchique (linkage Ward) pour SMS Spam (gauche) et Arabic Tweets (droite)}
+  \label{fig:dendrograms}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{SMS Spam} : le linkage Ward tend à équilibrer les tailles de clusters, ce qui peut sur-découper le cluster majoritaire (ham) ou regrouper certains spam avec des ham. Ce comportement explique ses métriques inférieures à K-Means.
+  \item \textbf{Dendrogramme} : avantage unique du clustering hiérarchique, il permet de visualiser la hiérarchie complète des fusions et de choisir K graphiquement. Sur le corpus SMS, on observe deux grandes branches bien séparées à distance élevée, confirmant K=2. Sur le corpus arabe, le dendrogramme est moins structuré, sans rupture nette.
+  \item \textbf{Scalabilité} : la complexité $\mathcal{O}(n^2)$ en mémoire et en temps a nécessité un sous-échantillon de 20\,000 tweets pour le corpus arabe.
+\end{itemize}
+
+\section{Évaluation et Comparaison}
+
+\subsection{Métriques utilisées}
+
+\begin{table}[H]
+\centering
+\caption{Métriques d'évaluation du clustering}
+\begin{tabularx}{\textwidth}{llXl}
+\toprule
+\textbf{Type} & \textbf{Métrique} & \textbf{Description} & \textbf{Optimum} \\
+\midrule
+\multirow{2}{*}{Interne}
+  & Silhouette     & Cohésion intra / séparation inter-cluster. Valeur $\in [-1, 1]$. & $\uparrow$ \\
+  & Davies-Bouldin & Ratio diamètre cluster / distance entre centroïdes. & $\downarrow$ \\
+\midrule
+\multirow{2}{*}{Externe}
+  & ARI & Accord clustering/vrais labels corrigé pour le hasard. $0$ = aléatoire, $1$ = parfait. & $\uparrow$ \\
+  & NMI & Information mutuelle normalisée. Robuste au déséquilibre des classes. & $\uparrow$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Résultats}
+
+\begin{table}[H]
+\centering
+\caption{Tableau comparatif des performances}
+\begin{tabularx}{\textwidth}{lXXXX}
+\toprule
+\textbf{Configuration} & \textbf{Silhouette} $\uparrow$ & \textbf{Davies-Bouldin} $\downarrow$ & \textbf{ARI} $\uparrow$ & \textbf{NMI} $\uparrow$ \\
+\midrule
+SMS - K-Means         & 0.2444 & 1.7073 & 0.6001 & 0.4704 \\
+SMS - Hiérarchique    & 0.1982 & 2.0248 & 0.4419 & 0.3502 \\
+Arabic - K-Means      & 0.1306 & 2.5314 & 0.0581 & 0.0467 \\
+Arabic - Hiérarchique & 0.1129 & 2.7632 & 0.0305 & 0.0344 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{../figures/10_metric_comparison.png}
+  \caption{Comparaison des algorithmes selon les métriques ARI, NMI et Silhouette}
+  \label{fig:metrics}
+\end{figure}
+
+\subsection{Analyse des matrices de confusion}
+
+Les matrices de confusion comparent les clusters alignés (via l'algorithme hongrois de correspondance optimale) aux vrais labels. L'alignement est nécessaire car le clustering non-supervisé ne nomme pas ses clusters.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{../figures/11_confusion_matrices.png}
+  \caption{Matrices de confusion des configurations de clustering}
+  \label{fig:confusion}
+\end{figure}
+
+\textbf{SMS Spam :}
+\begin{itemize}
+  \item \textbf{K-Means} : le cluster ham est bien capturé grâce à sa dominance numérique. Le cluster spam présente davantage d'erreurs : une partie des spam est classée avec les ham (faux négatifs), car certains spam utilisent un vocabulaire proche du ham.
+  \item \textbf{Clustering Hiérarchique} : la tendance à équilibrer les clusters redistribue certains ham dans le cluster spam (augmentation des faux positifs), dégradant les métriques ARI/NMI.
+\end{itemize}
+
+\textbf{Arabic Tweets :}
+\begin{itemize}
+  \item \textbf{Les deux méthodes} : les matrices révèlent une répartition quasi-aléatoire ($\approx$50\% de chaque classe dans chaque cluster). Cela confirme visuellement l'ARI $\approx 0$ , le clustering ne dépasse pas le niveau du hasard pour la séparation des sentiments.
+\end{itemize}
+
+\subsection{Visualisation t-SNE}
+
+La projection t-SNE réduit les embeddings de 100 à 2 dimensions en préservant les distances locales.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{../figures/12_tsne.png}
+  \caption{Visualisation t-SNE des documents avec les vrais labels et les clusters K-Means}
+  \label{fig:tsne}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{SMS Spam} : la projection des vrais labels montre deux régions partiellement distinctes. La frontière K-Means est cohérente avec cette structure, confirmant visuellement les scores ARI/NMI positifs.
+  \item \textbf{Arabic Tweets} : les vrais labels montrent un chevauchement total entre tweets positifs et négatifs dans l'espace t-SNE. K-Means divise arbitrairement cet espace sans correspondance avec la polarité réelle. Le t-SNE démontre que la difficulté est \textbf{géométrique} : les embeddings des deux classes occupent les mêmes régions de l'espace de représentation.
+\end{itemize}
+
+\section{Comparaison K-Means vs Clustering Hiérarchique}
+
+\begin{table}[H]
+\centering
+\caption{Comparaison synthétique des deux algorithmes}
+\begin{tabularx}{\textwidth}{lXX}
+\toprule
+\textbf{Critère} & \textbf{K-Means} & \textbf{Clustering Hiérarchique} \\
+\midrule
+Complexité temporelle  & $\mathcal{O}(n \cdot k \cdot i)$ - rapide & $\mathcal{O}(n^2)$ - lent sur grands corpus \\
+Scalabilité            & Traite le corpus complet & Sous-échantillonnage nécessaire \\
+Hypothèse sur la forme & Clusters globulaires (isotropes) & Flexible (Ward $\approx$ globulaire) \\
+Déterminisme           & Sensible à l'init. (\texttt{n\_init=10}) & Entièrement déterministe \\
+Interprétabilité       & Centroïdes directs & Dendrogramme visuel \\
+Performance SMS        & \textbf{Meilleure} (ARI/NMI supérieurs) & Plus faible \\
+Performance Arabic     & $\approx 0$ (équivalent) & $\approx 0$ (équivalent) \\
+\midrule
+\textbf{Recommandation} & \multicolumn{2}{l}{K-Means préférable pour la performance et la scalabilité ;} \\
+                        & \multicolumn{2}{l}{Hiérarchique pour l'interprétabilité via le dendrogramme.} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Discussion}
+
+\subsection{Pourquoi le clustering SMS fonctionne mieux ?}
+
+Le clustering SMS réalise une séparation \textbf{thématique} : spam et ham traitent de sujets fondamentalement différents, avec des vocabulaires distincts. Word2Vec, en apprenant les contextes lexicaux, capture ces différences thématiques dans l'espace des embeddings, même avec un petit corpus.
+
+\subsection{Pourquoi le clustering de sentiment échoue ?}
+
+Le clustering de sentiment est une tâche fondamentalement différente. Un tweet positif et un tweet négatif utilisent souvent le \textbf{même vocabulaire}, seule la polarité (négation, ironie, intensificateur) change. Or, Word2Vec par construction (Skip-gram) regroupe les mots apparaissant dans des contextes similaires. Un mot et son contraire sémantique peuvent partager des contextes voisins et donc avoir des vecteurs proches dans l'espace des embeddings.
+
+\vspace{0.5cm}
+\noindent\textbf{Conclusion analytique :}\ 
+Le clustering non-supervisé est naturellement adapté au clustering \textbf{thématique} (spam, catégories, sujets).
+Pour le clustering de \textbf{sentiment}, des méthodes supervisées ou des embeddings contextuels (BERT, AraBERT) sont nécessaires.
+
+\vspace{0.5cm}
+
+\subsection{Limitations}
+
+\begin{enumerate}
+  \item \textbf{Taille des corpus} : Word2Vec nécessite idéalement plusieurs millions de mots. Les deux corpus restent petits, limitant la richesse sémantique des embeddings.
+  \item \textbf{Absence de stemming arabe} : l'ISRIStemmer pourrait réduire la dispersion du vocabulaire arabe, mais son effet sur les embeddings est ambigu.
+  \item \textbf{Représentation documentaire} : la moyenne TF-IDF perd l'ordre des mots et ne capture pas la négation ni l'ironie, critiques pour le sentiment.
+  \item \textbf{Clustering non-supervisé} : pour le sentiment, la supervision est nécessaire. Le clustering découvre des structures latentes, pas forcément alignées avec les étiquettes humaines.
+\end{enumerate}
+
+\section{Conclusion et Perspectives}
+
+\subsection{Bilan}
+
+Ce projet a mis en œuvre un pipeline complet de Text Mining : prétraitement multilingue, entraînement Word2Vec, construction d'embeddings documentaires par pondération TF-IDF, puis clustering et évaluation multi-métriques.
+
+Les résultats montrent que :
+\begin{itemize}
+  \item \textbf{K-Means surpasse le clustering hiérarchique} sur le corpus SMS en termes de ARI et NMI, grâce à la structure globulaire des clusters dans l'espace des embeddings normalisés.
+  \item \textbf{Les deux méthodes échouent similairement} sur le corpus Arabic Tweets (ARI $\approx$ 0), car la difficulté est intrinsèque à la tâche de sentiment et non liée à l'algorithme.
+  \item \textbf{Le clustering hiérarchique} apporte une valeur ajoutée en termes d'interprétabilité visuelle (dendrogramme) mais n'est pas scalable sur de grands corpus.
+\end{itemize}
+
+\subsection{Perspectives d'amélioration}
+
+\begin{itemize}
+  \item Utiliser \textbf{AraVec} ou \textbf{AraBERT} pour des embeddings arabes pré-entraînés de haute qualité sur des milliards de tokens.
+  \item Tester \textbf{Doc2Vec} (PV-DM ou PV-DBOW) pour une représentation documentaire directe plutôt qu'agrégée.
+  \item Explorer \textbf{DBSCAN} ou \textbf{HDBSCAN} : pas de K à spécifier, robuste au bruit, capable de détecter des clusters de forme arbitraire.
+  \item Appliquer une réduction de dimension (\textbf{PCA} ou \textbf{UMAP}) avant le clustering pour éliminer le bruit dans les 100 dimensions.
+  \item Pour le sentiment arabe : envisager une approche \textbf{semi-supervisée} exploitant quelques étiquettes disponibles.
+\end{itemize}
+
+\end{document}
