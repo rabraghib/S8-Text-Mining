@@ -1,0 +1,21 @@
+SPDX-License-Identifier: CDLA-Sharing-1.0
+
+Modified dataset: arabic-tweets.csv
+Source: Arabic Sentiment Twitter Corpus, version 2, Motaz Saad
+https://www.kaggle.com/datasets/mksaad/arabic-sentiment-twitter-corpus
+https://github.com/motazsaad/arabic-sentiment-analysis
+
+This subset is distributed under the Community Data License Agreement
+Sharing, Version 1.0. The agreement is available at
+https://cdla.dev/sharing-1-0/
+
+We selected the first 10,001 rows from each training file and all rows
+from both test files. We combined the positive and negative training rows,
+then the positive and negative test rows, in that order. We stored the
+labels as pos and neg and converted the tab-separated files into a UTF-8
+CSV with label and text columns.
+
+Kathrein Abu Kwaik, Stergios Chatzikyriakidis, Simon Dobnik, Motaz Saad
+and Richard Johansson (2020). An Arabic Tweets Sentiment Analysis Dataset
+(ATSAD) using Distant Supervision and Self Training.
+https://aclanthology.org/2020.osact-1.1/
